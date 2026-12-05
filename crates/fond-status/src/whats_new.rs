@@ -55,7 +55,10 @@ impl WhatsNew {
 
 fn is_version(text: &str) -> bool {
     let parts: Vec<&str> = text.trim().split('.').collect();
-    parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+    parts.len() == 3
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
 }
 
 fn plain(text: &str) -> String {
@@ -79,7 +82,10 @@ fn split_bullet(text: &str) -> Option<Item> {
         .to_string();
     (!headline.is_empty()).then(|| Item {
         headline,
-        detail: plain(&detail).split_whitespace().collect::<Vec<_>>().join(" "),
+        detail: plain(&detail)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" "),
     })
 }
 
@@ -139,7 +145,10 @@ mod tests {
         assert_eq!(w.release_name.as_deref(), Some("Left Note"));
         assert_eq!(w.items.len(), 3);
         assert_eq!(w.items[0].headline, "A note for each app");
-        assert_eq!(w.items[0].detail, "A pencil beside a row keeps one line for you.");
+        assert_eq!(
+            w.items[0].detail,
+            "A pencil beside a row keeps one line for you."
+        );
         assert_eq!(w.items[1].headline, "Plain bullet");
         assert_eq!(w.items[1].detail, "With a second sentence.");
         assert_eq!(w.items[2].headline, "Code only");
@@ -147,7 +156,10 @@ mod tests {
 
     #[test]
     fn no_released_entry_is_none() {
-        assert_eq!(from_changelog("# Changelog\n\n## [Unreleased]\n- x\n"), None);
+        assert_eq!(
+            from_changelog("# Changelog\n\n## [Unreleased]\n- x\n"),
+            None
+        );
         assert_eq!(from_changelog(""), None);
     }
 

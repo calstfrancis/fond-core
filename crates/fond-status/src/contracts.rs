@@ -30,7 +30,7 @@ mod tests {
     #[test]
     fn the_status_and_whats_new_examples_are_the_types_these_crates_write() {
         let status: crate::Status = serde_json::from_str(STATUS).unwrap();
-        assert_eq!(status.resume[0].context.as_deref().map(str::len) > Some(0), true);
+        assert!(status.resume[0].context.as_deref().map(str::len) > Some(0));
         let news: crate::whats_new::WhatsNew = serde_json::from_str(WHATS_NEW).unwrap();
         assert_eq!(news.items.len(), 2);
     }

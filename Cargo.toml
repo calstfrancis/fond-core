@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/fond-doc", "crates/fond-annot", "crates/fond-status"]
+members = ["crates/fond-doc", "crates/fond-annot", "crates/fond-status", "crates/fond-print"]
 
 [workspace.package]
 edition = "2021"

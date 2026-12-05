@@ -1,0 +1,17 @@
+[package]
+name = "fond-print"
+version = "0.1.0"
+description = "The Fond suite's print window: preview, printer, paper, pages per sheet, clean-up — shared Fond crate"
+license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+gtk4 = { version = "0.11", features = ["v4_10"] }
+libadwaita = { version = "0.9", features = ["v1_4"] }
+pangocairo = "0.22"
+serde.workspace = true
+serde_json.workspace = true
+lopdf = { version = "0.44", default-features = false }

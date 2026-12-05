@@ -13,6 +13,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
+      - name: GTK and libadwaita, for fond-print
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libpango1.0-dev
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
