@@ -8,6 +8,7 @@ Pereplyot. MIT licensed.
 | `fond-doc` | PDF and EPUB access: rendering, text extraction, search, outline, page labels, text selection, annotation import/export. Built on PDFium. |
 | `fond-annot` | The annotation sidecar format (`annots/<key>.json`), reading `Progress`, `PageLabelOverride`, and Typst citation text, and notes export (Typst, LaTeX, Markdown, grouped by highlight colour). No PDFium, no GTK, no bibliography engine. |
 | `fond-status` | The status file each app writes for the Porog launcher (`~/.local/share/fond/status/<app>.json`): what it can resume, newest first. Serde only. |
+| `fond-print` | The print window every Fond app prints through: preview, printer, paper, pages per sheet, clean-up, vector output. Needs GTK 4 and libadwaita. |
 
 These used to live inside Kartoteka (`fond-doc`, and the annotation types inside `fond-bib`).
 They were moved here so the reader app and the suite depend on one small, separately
