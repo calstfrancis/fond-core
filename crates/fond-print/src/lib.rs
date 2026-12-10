@@ -161,6 +161,9 @@ pub struct Request {
     pub first_look: Option<Look>,
     /// Quick setups ("Proof", "Booklet"); none shows no row.
     pub presets: Vec<Preset>,
+    /// Open with "Whole document" chosen instead of the page in view: for an app that
+    /// prints what someone wrote rather than a page they are reading.
+    pub whole_document_first: bool,
 }
 
 impl Request {
@@ -178,6 +181,7 @@ impl Request {
             on_sent: None,
             first_look: None,
             presets: Vec::new(),
+            whole_document_first: false,
         }
     }
 }

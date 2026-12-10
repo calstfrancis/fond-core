@@ -755,6 +755,11 @@ pub fn show(parent: &impl IsA<gtk4::Window>, request: Request) {
     scope_row.set_model(Some(&gtk4::StringList::new(
         &scope_labels.iter().map(String::as_str).collect::<Vec<_>>(),
     )));
+    if request.whole_document_first {
+        if let Some(i) = scopes.iter().position(|s| matches!(s, Scope::All)) {
+            scope_row.set_selected(i as u32);
+        }
+    }
     what.add(&scope_row);
     let range_row = adw::EntryRow::new();
     let printed = request
