@@ -1,0 +1,16 @@
+[package]
+name = "fond-github"
+version = "0.1.0"
+description = "One GitHub sign-in for every Fond app: device flow, the shared token, account identity — shared Fond crate"
+license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+keyring = { version = "3", features = ["async-secret-service", "async-io", "crypto-rust"] }
