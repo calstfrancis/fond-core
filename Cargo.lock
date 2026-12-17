@@ -765,6 +765,7 @@ version = "0.1.0"
 dependencies = [
  "keyring",
  "reqwest",
+ "secret-service",
  "serde",
  "serde_json",
  "thiserror",

@@ -14,3 +14,5 @@ serde_json.workspace = true
 thiserror.workspace = true
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
 keyring = { version = "3", features = ["async-secret-service", "async-io", "crypto-rust"] }
+# Read directly only to find Rubric's old libsecret item; the same version keyring uses.
+secret-service = { version = "4", features = ["rt-async-io-crypto-rust"] }
