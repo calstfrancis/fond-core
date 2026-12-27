@@ -10,6 +10,7 @@ Pereplyot. MIT licensed.
 | `fond-status` | The status file each app writes for the Porog launcher (`~/.local/share/fond/status/<app>.json`): what it can resume, newest first. Serde only. |
 | `fond-print` | The print window every Fond app prints through: preview, printer, paper, pages per sheet, clean-up, vector output. Needs GTK 4 and libadwaita. |
 | `fond-github` | One GitHub sign-in for the whole suite: the device flow on the shared Fond OAuth app, the token kept once in the system keyring (sign in or out in one app, and it holds in all), the account as a git identity, and creating a backup repository. Blocking; no GTK. |
+| `fond-backup` | One Fond folder and one backup repository for the suite: the Fond name a person picks (`~/.local/share/fond/profile.json`, a label, not a login), a lock so two apps never back up at once, each app committing only its own subfolder, syncs that merge only when no file changed on both computers and never force-push, a check before recording mass deletions, and a verified copy for moving an app's old folder in. Blocking; no GTK. |
 
 These used to live inside Kartoteka (`fond-doc`, and the annotation types inside `fond-bib`).
 They were moved here so the reader app and the suite depend on one small, separately

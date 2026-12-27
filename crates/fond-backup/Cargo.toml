@@ -1,0 +1,19 @@
+[package]
+name = "fond-backup"
+version = "0.1.0"
+description = "One Fond folder, one backup repository: the profile, the lock, and backups that never overwrite a document — shared Fond crate"
+license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+git2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+blake3.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
