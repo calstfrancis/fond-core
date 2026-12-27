@@ -13,6 +13,11 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
-keyring = { version = "3", features = ["async-secret-service", "async-io", "crypto-rust"] }
-# Read directly only to find Rubric's old libsecret item; the same version keyring uses.
-secret-service = { version = "4", features = ["rt-async-io-crypto-rust"] }
+# The keyring: keyring-core with its zbus Secret Service store. It finds items that the
+# keyring crate (2 and 3) made, by their service and username attributes. Keyring 3 used
+# zbus 4, which RUSTSEC-2026-0724 covers; this store is on zbus 6.9 or later.
+keyring-core = "1"
+zbus-secret-service-keyring-store = { version = "2", default-features = false, features = ["rt-default", "crypto-rust"] }
+zbus = { version = "6.9", default-features = false }
+# Read directly only to find Rubric's old libsecret item; the same version the store uses.
+secret-service = { version = "6", default-features = false, features = ["rt-default", "crypto-rust"] }

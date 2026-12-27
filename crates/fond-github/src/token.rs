@@ -100,24 +100,37 @@ fn trouble(e: impl std::fmt::Display) -> StoreError {
     }
 }
 
-fn entry(place: Place) -> keyring::Result<keyring::Entry> {
-    match place {
-        Place::Shared => keyring::Entry::new(SERVICE, USERNAME),
-        Place::Moved => keyring::Entry::new(SERVICE, MOVED),
-        Place::Old(OldSignIn::App(service)) => keyring::Entry::new(service, USERNAME),
+/// The system keyring. A new connection each time, as the keyring crate made before:
+/// the Secret Service may start, stop or lock between calls.
+fn store() -> keyring_core::Result<std::sync::Arc<zbus_secret_service_keyring_store::Store>> {
+    zbus_secret_service_keyring_store::Store::new()
+}
+
+/// The item for `place`, found by its `service` and `username` attributes in every
+/// collection. Those are the attributes the keyring crate (2 and 3) searched on, so
+/// entries any Fond app saved before still read; a `target` attribute they carry is
+/// ignored, and new items get none.
+fn entry(place: Place) -> keyring_core::Result<keyring_core::Entry> {
+    use keyring_core::api::CredentialStoreApi;
+
+    let (service, username) = match place {
+        Place::Shared => (SERVICE, USERNAME),
+        Place::Moved => (SERVICE, MOVED),
+        Place::Old(OldSignIn::App(service)) => (service, USERNAME),
         Place::Old(OldSignIn::Rubric) => {
             unreachable!("Rubric's item is read with libsecret attributes")
         }
-    }
+    };
+    store()?.build(service, username, None)
 }
 
 /// The secret, if any. Two matching items (an app's keyring crate went from one major
 /// version to the next and made a second) count as one: take the first that reads.
-fn read(entry: &keyring::Entry) -> Result<Option<String>, StoreError> {
+fn read(entry: &keyring_core::Entry) -> Result<Option<String>, StoreError> {
     match entry.get_password() {
         Ok(secret) => Ok(tidy(&secret)),
-        Err(keyring::Error::NoEntry) => Ok(None),
-        Err(keyring::Error::Ambiguous(found)) => {
+        Err(keyring_core::Error::NoEntry) => Ok(None),
+        Err(keyring_core::Error::Ambiguous(found)) => {
             Ok(found.iter().find_map(|c| tidy(&c.get_password().ok()?)))
         }
         Err(e) => Err(trouble(e)),
@@ -130,10 +143,10 @@ fn tidy(secret: &str) -> Option<String> {
     (!token.is_empty()).then(|| token.to_string())
 }
 
-fn remove(entry: &keyring::Entry) -> Result<(), StoreError> {
+fn remove(entry: &keyring_core::Entry) -> Result<(), StoreError> {
     match entry.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(keyring::Error::Ambiguous(found)) => {
+        Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
+        Err(keyring_core::Error::Ambiguous(found)) => {
             for c in found {
                 c.delete_credential().map_err(trouble)?;
             }
@@ -144,7 +157,7 @@ fn remove(entry: &keyring::Entry) -> Result<(), StoreError> {
 }
 
 /// Rubric (Python, libsecret) keyed its item by schema name and one attribute, which the
-/// keyring crate can't search for, so it is read with the Secret Service directly.
+/// keyring store can't search for, so it is read with the Secret Service directly.
 fn rubric_token() -> Result<Option<String>, StoreError> {
     use secret_service::blocking::SecretService;
     use secret_service::EncryptionType;
