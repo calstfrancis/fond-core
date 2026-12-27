@@ -4,6 +4,7 @@ use std::path::PathBuf;
 /// variant means nothing in their folder was changed by the step that failed.
 #[derive(Debug, thiserror::Error)]
 pub enum BackupError {
+    #[cfg(feature = "git")]
     #[error("git: {0}")]
     Git(#[from] git2::Error),
     #[error("{0}")]

@@ -24,12 +24,14 @@
 //! Everything here blocks on disk and network: run it off the GTK thread.
 
 pub mod error;
+#[cfg(feature = "git")]
 pub mod folder;
 pub mod lock;
 pub mod migrate;
 pub mod profile;
 
 pub use error::{BackupError, Result};
+#[cfg(feature = "git")]
 pub use folder::{
     Author, CommitOptions, CommitOutcome, FondFolder, Remote, SyncOutcome, DEFAULT_MAX_FILE_BYTES,
 };
