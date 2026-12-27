@@ -84,7 +84,9 @@ pub fn remove(rgba: &mut [u8], width: usize, recolour: &Recolour) -> Removed {
     let limit = reach(recolour.closeness).powi(2);
     for &colour in &recolour.colours {
         let core: Vec<bool> = rgba
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|p| distance_sq(p, colour) <= limit)
             .collect();
         counts.push(core.iter().filter(|&&c| c).count());
@@ -214,7 +216,7 @@ pub fn suggest(rgba: &[u8], most: usize) -> Vec<([u8; 3], f64)> {
         return Vec::new();
     }
     let mut buckets = vec![(0u64, [0u64; 3]); 1 << 15];
-    for p in rgba.chunks_exact(4) {
+    for p in rgba.as_chunks::<4>().0 {
         let rgb = [p[0], p[1], p[2]];
         let (hi, lo) = (*rgb.iter().max().unwrap(), *rgb.iter().min().unwrap());
         let light =

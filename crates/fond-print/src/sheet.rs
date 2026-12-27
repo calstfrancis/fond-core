@@ -227,7 +227,7 @@ pub(crate) fn luma([r, g, b]: [f64; 3]) -> f64 {
 }
 
 fn greyscale(rgba: &mut [u8]) {
-    for px in rgba.chunks_exact_mut(4) {
+    for px in rgba.as_chunks_mut::<4>().0 {
         let v = luma([px[0] as f64, px[1] as f64, px[2] as f64]).round() as u8;
         px[..3].fill(v);
     }
@@ -235,7 +235,7 @@ fn greyscale(rgba: &mut [u8]) {
 
 /// A cairo surface holding an RGBA page, for drawing onto a sheet.
 pub(crate) fn page_surface(mut rgba: Vec<u8>, w: u32, h: u32) -> Option<cairo::ImageSurface> {
-    for px in rgba.chunks_exact_mut(4) {
+    for px in rgba.as_chunks_mut::<4>().0 {
         px.swap(0, 2);
     }
     cairo::ImageSurface::create_for_data(
@@ -267,7 +267,7 @@ pub(crate) fn content_box(rgba: &[u8], width: usize) -> Option<[f64; 4]> {
     let paper = crate::pages::paper_level(rgba).map(|c| c.round() as i32);
     let mut rows = vec![0u32; height];
     let mut cols = vec![0u32; width];
-    for (i, px) in rgba.chunks_exact(4).enumerate() {
+    for (i, px) in rgba.as_chunks::<4>().0.iter().enumerate() {
         let off: i32 = (0..3).map(|c| (px[c] as i32 - paper[c]).abs()).sum();
         if off > INK_STEP {
             rows[i / width] += 1;

@@ -37,7 +37,7 @@ const PAPER_FLOOR: f64 = 110.0;
 /// channel, so a tinted or grey scan reports its tint.
 pub fn paper_level(rgba: &[u8]) -> [f64; 3] {
     let mut hist = [[0u32; 256]; 3];
-    for px in rgba.chunks_exact(4) {
+    for px in rgba.as_chunks::<4>().0 {
         for c in 0..3 {
             hist[c][px[c] as usize] += 1;
         }
@@ -79,7 +79,7 @@ pub fn lighten(rgba: &mut [u8], paper: [f64; 3], strength: f64) {
                 .round() as u8;
         }
     }
-    for px in rgba.chunks_exact_mut(4) {
+    for px in rgba.as_chunks_mut::<4>().0 {
         for c in 0..3 {
             px[c] = table[c][px[c] as usize];
         }
@@ -99,7 +99,9 @@ pub fn clear_edges(rgba: &mut [u8], width: usize, paper: [f64; 3]) {
     }
     let limit = (paper[0] + paper[1] + paper[2]) * EDGE_DARK;
     let dark: Vec<bool> = rgba
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|p| (p[0] as f64 + p[1] as f64 + p[2] as f64) < limit)
         .collect();
     let mut reached = vec![false; dark.len()];
@@ -127,7 +129,13 @@ pub fn clear_edges(rgba: &mut [u8], width: usize, paper: [f64; 3]) {
         }
     }
     let tone = paper.map(|c| c.round() as u8);
-    for (px, _) in rgba.chunks_exact_mut(4).zip(&reached).filter(|(_, &r)| r) {
+    for (px, _) in rgba
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(&reached)
+        .filter(|(_, &r)| r)
+    {
         px[..3].copy_from_slice(&tone);
     }
 }

@@ -26,7 +26,7 @@ impl NoteItem {
 }
 
 fn blank(s: Option<&str>) -> bool {
-    s.map_or(true, |s| s.trim().is_empty())
+    s.is_none_or(|s| s.trim().is_empty())
 }
 
 fn esc(s: &str) -> String {

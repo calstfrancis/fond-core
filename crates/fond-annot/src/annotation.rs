@@ -217,7 +217,7 @@ pub fn parse_note_tags(note: &str) -> Vec<String> {
     let mut previous: Option<char> = None;
     let mut chars = note.chars().peekable();
     while let Some(c) = chars.next() {
-        if c == '#' && previous.map_or(true, |p| p.is_whitespace() || "([{\"'".contains(p)) {
+        if c == '#' && previous.is_none_or(|p| p.is_whitespace() || "([{\"'".contains(p)) {
             let mut tag = String::new();
             while let Some(&n) = chars.peek() {
                 if n.is_alphanumeric() || n == '-' || n == '_' {
