@@ -697,3 +697,40 @@ fn the_last_backup_of_an_app_is_its_own_last_change_not_another_apps() {
     assert!(w.a.last_change("Zerkalo").unwrap().is_some());
     assert_eq!(w.a.last_change("Sputnik").unwrap(), None);
 }
+
+/// Skrizhal's data is one file inside Zerkalo's folder: only that file moves in, the rest of
+/// the folder is left alone, and the file is never copied over one already there.
+#[test]
+fn one_file_moves_in_without_the_folder_around_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let fond = tmp.path().join("fond");
+    let docs = tmp.path().join("Documents");
+    write(&docs, "Zerkalo/cv-elements.yaml", "entries: []");
+    write(&docs, "Zerkalo/sermon.typ", "= Advent");
+    Profile::new("svoboda", docs.join("fond-svoboda"))
+        .unwrap()
+        .save(&fond)
+        .unwrap();
+    let old = docs.join("Zerkalo/cv-elements.yaml");
+    let moved = fond_backup::move_file_in(&fond, "Skrizhal", &old, &me()).unwrap();
+    assert!(moved.created_folder);
+    assert_eq!(moved.files, 1);
+    assert_eq!(read(&moved.dir, "cv-elements.yaml"), "entries: []");
+    assert_eq!(read(&docs, "Zerkalo/cv-elements.yaml"), "entries: []");
+    assert_eq!(
+        head_files(&moved.root),
+        vec![".gitignore", "README.md", "Skrizhal/cv-elements.yaml"]
+    );
+    let p = Profile::load(&fond).unwrap().unwrap();
+    assert_eq!(p.moved_from["Skrizhal"], old);
+    assert!(p.started);
+
+    // Back, then in again: the copy already in the Fond folder is never overwritten.
+    fond_backup::move_app_back(&fond, "Skrizhal").unwrap();
+    std::fs::write(&old, "entries: [changed]").unwrap();
+    assert!(matches!(
+        fond_backup::move_file_in(&fond, "Skrizhal", &old, &me()),
+        Err(BackupError::TargetNotEmpty(_))
+    ));
+    assert_eq!(read(&moved.dir, "cv-elements.yaml"), "entries: []");
+}

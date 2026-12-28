@@ -38,5 +38,5 @@ pub use folder::{
 pub use lock::BackupLock;
 pub use migrate::{copy_verified, CopyReport};
 #[cfg(feature = "git")]
-pub use migrate::{move_app_back, move_app_in, Moved};
+pub use migrate::{move_app_back, move_app_in, move_file_in, Moved};
 pub use profile::{fond_dir, validate_name, Profile};
