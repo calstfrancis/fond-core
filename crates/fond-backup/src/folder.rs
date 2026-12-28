@@ -191,6 +191,33 @@ impl FondFolder {
         remote.url().ok().map(str::to_string)
     }
 
+    /// When `app`'s subfolder last changed in a commit, in seconds since the Unix epoch:
+    /// the newest commit on `main` whose `app` subtree differs from its first parent's.
+    /// `None` when no commit has touched it. Looks back at most 2000 commits. Apps show it
+    /// as their last backup; another app's commit doesn't count.
+    pub fn last_change(&self, app: &str) -> Result<Option<i64>> {
+        check_app(app)?;
+        let repo = self.repo()?;
+        let Ok(head) = repo.head() else {
+            return Ok(None);
+        };
+        let mut walk = repo.revwalk()?;
+        walk.push(head.peel_to_commit()?.id())?;
+        walk.simplify_first_parent()?;
+        for oid in walk.take(2000) {
+            let commit = repo.find_commit(oid?)?;
+            let here = commit.tree()?.get_name(app).map(|e| e.id());
+            let before = match commit.parent(0) {
+                Ok(parent) => parent.tree()?.get_name(app).map(|e| e.id()),
+                Err(_) => None,
+            };
+            if here != before {
+                return Ok(Some(commit.time().seconds()));
+            }
+        }
+        Ok(None)
+    }
+
     /// Commit what changed in `app`'s subfolder, and nothing else. Other apps' files, even
     /// ones staged by hand, stay out of this commit. Returns `commit: None` when nothing
     /// changed.

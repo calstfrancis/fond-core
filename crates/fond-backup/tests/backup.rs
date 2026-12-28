@@ -673,3 +673,27 @@ fn an_app_moves_in_and_back_through_the_profile() {
         Err(BackupError::FolderMissing(_))
     ));
 }
+
+#[test]
+fn the_last_backup_of_an_app_is_its_own_last_change_not_another_apps() {
+    let w = world();
+    write(&w.a_root, "Kartoteka/library.yml", "entries: []");
+    let first =
+        w.a.commit_app("Kartoteka", &me(), &CommitOptions::default())
+            .unwrap()
+            .commit
+            .unwrap();
+    write(&w.a_root, "Zerkalo/sermon.typ", "= Advent");
+    w.a.commit_app("Zerkalo", &me(), &CommitOptions::default())
+        .unwrap();
+
+    let repo = git2::Repository::open(&w.a_root).unwrap();
+    let when = repo
+        .find_commit(git2::Oid::from_str(&first).unwrap())
+        .unwrap()
+        .time()
+        .seconds();
+    assert_eq!(w.a.last_change("Kartoteka").unwrap(), Some(when));
+    assert!(w.a.last_change("Zerkalo").unwrap().is_some());
+    assert_eq!(w.a.last_change("Sputnik").unwrap(), None);
+}
