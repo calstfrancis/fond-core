@@ -638,3 +638,38 @@ fn a_save_path_cannot_leave_the_app_folder() {
         .is_err());
     assert_eq!(head_files(&w.a_root), vec![".gitignore", "README.md"]);
 }
+
+// ---- Moving an app in, through the profile -------------------------------------------
+
+#[test]
+fn an_app_moves_in_and_back_through_the_profile() {
+    let tmp = tempfile::tempdir().unwrap();
+    let fond = tmp.path().join("fond");
+    let docs = tmp.path().join("Documents");
+    write(&docs, "Kartoteka/entries/a.yml", "title: A");
+    Profile::new("svoboda", docs.join("fond-svoboda"))
+        .unwrap()
+        .save(&fond)
+        .unwrap();
+    let moved =
+        fond_backup::move_app_in(&fond, "Kartoteka", &docs.join("Kartoteka"), &me()).unwrap();
+    assert!(moved.created_folder);
+    assert_eq!(read(&moved.dir, "entries/a.yml"), "title: A");
+    assert_eq!(read(&docs, "Kartoteka/entries/a.yml"), "title: A");
+    let p = Profile::load(&fond).unwrap().unwrap();
+    assert_eq!(p.moved_from["Kartoteka"], docs.join("Kartoteka"));
+    assert!(fond_backup::move_app_in(&fond, "Kartoteka", &docs.join("Kartoteka"), &me()).is_err());
+
+    assert_eq!(
+        fond_backup::move_app_back(&fond, "Kartoteka").unwrap(),
+        Some(docs.join("Kartoteka"))
+    );
+    assert!(moved.dir.join("entries/a.yml").exists());
+
+    // Once something has used the folder, a missing one is never started again.
+    std::fs::rename(&moved.root, tmp.path().join("unplugged")).unwrap();
+    assert!(matches!(
+        fond_backup::move_app_in(&fond, "Skrizhal", &docs.join("Nothing"), &me()),
+        Err(BackupError::FolderMissing(_))
+    ));
+}

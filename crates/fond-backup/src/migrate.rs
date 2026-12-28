@@ -130,3 +130,85 @@ fn copy_link(from: &Path, to: &Path) -> Result<()> {
     std::fs::copy(from, to)?;
     Ok(())
 }
+
+/// What [`move_app_in`] did.
+#[cfg(feature = "git")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Moved {
+    /// The Fond folder.
+    pub root: PathBuf,
+    /// The app's folder in it.
+    pub dir: PathBuf,
+    pub files: usize,
+    /// Whether this move started the Fond folder.
+    pub created_folder: bool,
+}
+
+/// Move an app in: copy `old` into the Fond folder's `app` subfolder (leaving out `.git`),
+/// check every file, commit it, and record `old` in the profile's `moved_from`.
+///
+/// The Fond folder is started here only when nothing has used it yet (no backup repository,
+/// no app moved in). A Fond folder that should exist but doesn't stops the move, as does an
+/// `app` subfolder that already has files. `old` is only read.
+#[cfg(feature = "git")]
+pub fn move_app_in(
+    fond_dir: &Path,
+    app: &str,
+    old: &Path,
+    author: &crate::Author,
+) -> Result<Moved> {
+    use crate::{CommitOptions, FondFolder, Profile};
+    let profile = Profile::load(fond_dir)?.ok_or_else(|| {
+        BackupError::Profile("choose a Fond name first, in Porog (menu, Your Fond)".into())
+    })?;
+    if profile.moved_from.contains_key(app) {
+        return Err(BackupError::Profile(format!(
+            "{app} is already in your Fond folder"
+        )));
+    }
+    let root = profile.folder.clone();
+    let fresh = profile.untouched();
+    let mut created_folder = false;
+    let folder = if root.is_dir() {
+        FondFolder::open(&root, fond_dir)?
+    } else if fresh {
+        created_folder = true;
+        FondFolder::create(&root, fond_dir, &profile.name, author)?
+    } else {
+        return Err(BackupError::FolderMissing(root));
+    };
+    let dir = folder.app_dir(app)?;
+    let files = if old.is_dir() {
+        copy_verified(old, &dir)?.files
+    } else {
+        folder.ensure_app_dir(app)?;
+        0
+    };
+    folder.commit_app(app, author, &CommitOptions::default())?;
+    // Read the profile again just before writing it: another app may have saved since.
+    let mut latest = Profile::load(fond_dir)?
+        .ok_or_else(|| BackupError::Profile("the Fond profile went away during the move".into()))?;
+    latest.moved_from.insert(app.to_string(), old.to_path_buf());
+    latest.started = true;
+    latest.save(fond_dir)?;
+    Ok(Moved {
+        root,
+        dir,
+        files,
+        created_folder,
+    })
+}
+
+/// Undo a move: forget it in the profile and return the old folder, so the app can point back
+/// at it. Nothing is deleted: the copy in the Fond folder stays.
+#[cfg(feature = "git")]
+pub fn move_app_back(fond_dir: &Path, app: &str) -> Result<Option<PathBuf>> {
+    let Some(mut p) = crate::Profile::load(fond_dir)? else {
+        return Ok(None);
+    };
+    let old = p.moved_from.remove(app);
+    if old.is_some() {
+        p.save(fond_dir)?;
+    }
+    Ok(old)
+}

@@ -88,6 +88,10 @@ pub struct Profile {
     /// undone by pointing the app back.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub moved_from: BTreeMap<String, PathBuf>,
+    /// The Fond folder has been started. From then on a missing folder is never started
+    /// again, even after every app has moved back out: it may be on a drive not connected.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub started: bool,
     /// Fields a newer app wrote, kept and written back unchanged.
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
@@ -103,6 +107,7 @@ impl Profile {
             folder,
             repo: None,
             moved_from: BTreeMap::new(),
+            started: false,
             extra: serde_json::Map::new(),
         })
     }
@@ -148,6 +153,11 @@ impl Profile {
 
     pub fn repo_name(&self) -> String {
         repo_name(&self.name)
+    }
+
+    /// Whether nothing has used the Fond folder yet, so it may be started (or renamed).
+    pub fn untouched(&self) -> bool {
+        !self.started && self.repo.is_none() && self.moved_from.is_empty()
     }
 }
 
