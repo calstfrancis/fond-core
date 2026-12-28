@@ -426,19 +426,35 @@ impl FondFolder {
         theirs: &git2::Commit,
         author: &Author,
     ) -> Result<Oid> {
-        let base = repo.find_commit(repo.merge_base(local.id(), theirs.id())?)?;
-        let base_tree = base.tree()?;
-        let ours: BTreeSet<String> = changed_paths(repo, &base_tree, &local.tree()?)?
+        // Two computers that each started a Fond folder of the same name (the second before
+        // it had fetched the first) share no history. They are joined like any other two
+        // sides, against an empty starting point: the shared README and .gitignore are the
+        // same on both, so only real differences stop the merge.
+        let base_tree = match repo.merge_base(local.id(), theirs.id()) {
+            Ok(base) => repo.find_commit(base)?.tree()?,
+            Err(e) if e.code() == ErrorCode::NotFound => {
+                repo.find_tree(repo.treebuilder(None)?.write()?)?
+            }
+            Err(e) => return Err(e.into()),
+        };
+        let local_tree = local.tree()?;
+        let their_tree = theirs.tree()?;
+        let ours: BTreeSet<String> = changed_paths(repo, &base_tree, &local_tree)?
             .into_iter()
             .collect();
-        let both: Vec<String> = changed_paths(repo, &base_tree, &theirs.tree()?)?
+        // A path changed on both sides to the very same content isn't a disagreement.
+        let same = |p: &str| {
+            let at = |t: &Tree| t.get_path(Path::new(p)).ok().map(|e| e.id());
+            at(&local_tree) == at(&their_tree)
+        };
+        let both: Vec<String> = changed_paths(repo, &base_tree, &their_tree)?
             .into_iter()
-            .filter(|p| ours.contains(p))
+            .filter(|p| ours.contains(p) && !same(p))
             .collect();
         if !both.is_empty() {
             return Err(BackupError::BothChanged(both));
         }
-        let mut merged = repo.merge_commits(local, theirs, None)?;
+        let mut merged = repo.merge_trees(&base_tree, &local_tree, &their_tree, None)?;
         if merged.has_conflicts() {
             let names = merged
                 .conflicts()?

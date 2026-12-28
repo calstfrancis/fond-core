@@ -734,3 +734,50 @@ fn one_file_moves_in_without_the_folder_around_it() {
     ));
     assert_eq!(read(&moved.dir, "cv-elements.yaml"), "entries: []");
 }
+
+/// A second computer that started its own Fond folder of the same name (before fetching
+/// the first) joins the online one: each side's app folders come together, the shared
+/// README and .gitignore are no disagreement, and a file that really differs still stops it.
+#[test]
+fn a_second_computer_that_started_its_own_folder_joins_the_first() {
+    let w = world();
+    write(&w.a_root, "Kartoteka/library.yml", "entries: []");
+    w.a.commit_app("Kartoteka", &me(), &CommitOptions::default())
+        .unwrap();
+    w.a.sync(&w.remote, &me()).unwrap();
+
+    let b_root = w._tmp.path().join("b/Documents/fond-svoboda");
+    let b_lock = w._tmp.path().join("b/fond");
+    let b = FondFolder::create(&b_root, &b_lock, "svoboda", &me()).unwrap();
+    write(&b_root, "Sputnik/semester.yml", "name: Winter");
+    b.commit_app("Sputnik", &me(), &CommitOptions::default())
+        .unwrap();
+    let out = b.sync(&w.remote, &me()).unwrap();
+    assert!(out
+        .brought_in
+        .contains(&"Kartoteka/library.yml".to_string()));
+    assert_eq!(read(&b_root, "Kartoteka/library.yml"), "entries: []");
+    assert_eq!(
+        head_files(&b_root),
+        vec![
+            ".gitignore",
+            "Kartoteka/library.yml",
+            "README.md",
+            "Sputnik/semester.yml"
+        ]
+    );
+    w.a.sync(&w.remote, &me()).unwrap();
+    assert_eq!(read(&w.a_root, "Sputnik/semester.yml"), "name: Winter");
+
+    // A third computer with its own folder and a different library.yml stops, untouched.
+    let c_root = w._tmp.path().join("c/Documents/fond-svoboda");
+    let c = FondFolder::create(&c_root, &w._tmp.path().join("c/fond"), "svoboda", &me()).unwrap();
+    write(&c_root, "Kartoteka/library.yml", "entries: [other]");
+    c.commit_app("Kartoteka", &me(), &CommitOptions::default())
+        .unwrap();
+    assert!(matches!(
+        c.sync(&w.remote, &me()),
+        Err(BackupError::BothChanged(files)) if files == vec!["Kartoteka/library.yml".to_string()]
+    ));
+    assert_eq!(read(&c_root, "Kartoteka/library.yml"), "entries: [other]");
+}
