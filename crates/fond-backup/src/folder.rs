@@ -288,6 +288,59 @@ impl FondFolder {
         })
     }
 
+    /// Commit exactly `paths` (relative to `app`'s subfolder) with `message`: each one as it
+    /// is on disk, or as removed if it is gone. For apps that commit every save on its own
+    /// (Sputnik). Nothing else is staged or committed, whatever else has changed or is
+    /// staged. Returns `None` when those paths already match the last backup.
+    pub fn commit_paths(
+        &self,
+        app: &str,
+        paths: &[PathBuf],
+        message: &str,
+        author: &Author,
+    ) -> Result<Option<String>> {
+        check_app(app)?;
+        let _lock = BackupLock::acquire(&self.lock_dir, LOCK_WAIT)?;
+        let repo = self.repo()?;
+        let head = repo.head()?.peel_to_commit()?;
+        let head_tree = head.tree()?;
+
+        // An index of its own, built from HEAD, so the repository's index (and whatever
+        // another app may have staged in it) plays no part in this commit.
+        let mut scratch = git2::Index::new()?;
+        scratch.read_tree(&head_tree)?;
+        let mut on_disk_index = repo.index()?;
+        on_disk_index.read(true)?;
+        for rel in paths {
+            let rel = clean_relative(rel)
+                .ok_or_else(|| BackupError::BadApp(rel.display().to_string()))?;
+            let in_repo = Path::new(app).join(&rel);
+            let full = self.root.join(&in_repo);
+            match std::fs::symlink_metadata(&full) {
+                Ok(meta) if meta.is_file() => {
+                    let oid = repo.blob_path(&full)?;
+                    let entry = index_entry(&in_repo, oid, &meta)?;
+                    scratch.add(&entry)?;
+                    on_disk_index.add_path(&in_repo)?;
+                }
+                Ok(_) => {}
+                Err(_) => {
+                    // Gone: remove the file, or every file under it if it was a folder.
+                    scratch.remove_all([in_repo.to_string_lossy().as_ref()].iter(), None)?;
+                    on_disk_index.remove_all([in_repo.to_string_lossy().as_ref()].iter(), None)?;
+                }
+            }
+        }
+        let tree = repo.find_tree(scratch.write_tree_to(&repo)?)?;
+        if tree.id() == head_tree.id() {
+            return Ok(None);
+        }
+        let sig = git2::Signature::now(&author.name, &author.email)?;
+        let oid = repo.commit(Some("HEAD"), &sig, &sig, message, &tree, &[&head])?;
+        on_disk_index.write()?;
+        Ok(Some(oid.to_string()))
+    }
+
     /// Bring in what other computers backed up, then push everything committed here.
     ///
     /// - GitHub behind or level: push.
@@ -436,6 +489,49 @@ impl FondFolder {
             }
         }
     }
+}
+
+/// A path relative to an app folder, with no `..`, root or prefix that could leave it.
+fn clean_relative(p: &Path) -> Option<PathBuf> {
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            std::path::Component::Normal(part) => out.push(part),
+            std::path::Component::CurDir => {}
+            _ => return None,
+        }
+    }
+    (!out.as_os_str().is_empty()).then_some(out)
+}
+
+/// An index entry for a file whose blob is already written.
+fn index_entry(path: &Path, oid: Oid, meta: &std::fs::Metadata) -> Result<git2::IndexEntry> {
+    #[cfg(unix)]
+    let mode = {
+        use std::os::unix::fs::PermissionsExt;
+        if meta.permissions().mode() & 0o111 != 0 {
+            0o100755
+        } else {
+            0o100644
+        }
+    };
+    #[cfg(not(unix))]
+    let mode = 0o100644;
+    let path_bytes = path.to_string_lossy().replace('\\', "/").into_bytes();
+    Ok(git2::IndexEntry {
+        ctime: git2::IndexTime::new(0, 0),
+        mtime: git2::IndexTime::new(0, 0),
+        dev: 0,
+        ino: 0,
+        mode,
+        uid: 0,
+        gid: 0,
+        file_size: meta.len() as u32,
+        id: oid,
+        flags: (path_bytes.len().min(0xfff)) as u16,
+        flags_extended: 0,
+        path: path_bytes,
+    })
 }
 
 fn readme_text(name: &str) -> String {

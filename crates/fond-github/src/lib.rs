@@ -22,7 +22,7 @@ pub mod api;
 pub mod auth;
 pub mod token;
 
-pub use api::{create_repo, fetch_identity, Identity};
+pub use api::{create_repo, ensure_private_repo, fetch_identity, Identity};
 pub use auth::{poll_for_access_token, request_device_code, DeviceCode};
 
 /// The Fond OAuth app (Device Flow enabled). It was registered for Kartoteka and is now

@@ -571,3 +571,70 @@ fn a_deletion_from_another_computer_never_removes_an_edit_here() {
     ));
     assert_eq!(read(&b_root, "Sputnik/week1.md"), "edited on the desktop");
 }
+
+// ---- Committing single saves ---------------------------------------------------------
+
+#[test]
+fn a_save_commits_only_the_named_files() {
+    let w = world();
+    write(&w.a_root, "Sputnik/semesters/f26/notes.md", "week 1");
+    write(&w.a_root, "Sputnik/semesters/f26/other.md", "not this one");
+    write(&w.a_root, "Zerkalo/draft.typ", "not Sputnik's");
+    let id =
+        w.a.commit_paths(
+            "Sputnik",
+            &[PathBuf::from("semesters/f26/notes.md")],
+            "note saved",
+            &me(),
+        )
+        .unwrap();
+    assert!(id.is_some());
+    assert_eq!(
+        head_files(&w.a_root),
+        vec![".gitignore", "README.md", "Sputnik/semesters/f26/notes.md"]
+    );
+    let repo = git2::Repository::open(&w.a_root).unwrap();
+    assert_eq!(
+        repo.status_file(Path::new("Sputnik/semesters/f26/notes.md"))
+            .unwrap(),
+        git2::Status::CURRENT,
+        "the repository's own index agrees with the commit"
+    );
+    // Saving the same thing again makes no empty commit.
+    assert_eq!(
+        w.a.commit_paths(
+            "Sputnik",
+            &[PathBuf::from("semesters/f26/notes.md")],
+            "again",
+            &me()
+        )
+        .unwrap(),
+        None
+    );
+    // A removal is recorded.
+    std::fs::remove_file(w.a_root.join("Sputnik/semesters/f26/notes.md")).unwrap();
+    w.a.commit_paths(
+        "Sputnik",
+        &[PathBuf::from("semesters/f26/notes.md")],
+        "note deleted",
+        &me(),
+    )
+    .unwrap();
+    assert_eq!(head_files(&w.a_root), vec![".gitignore", "README.md"]);
+}
+
+#[test]
+fn a_save_path_cannot_leave_the_app_folder() {
+    let w = world();
+    write(&w.a_root, "Zerkalo/draft.typ", "x");
+    assert!(w
+        .a
+        .commit_paths(
+            "Sputnik",
+            &[PathBuf::from("../Zerkalo/draft.typ")],
+            "m",
+            &me()
+        )
+        .is_err());
+    assert_eq!(head_files(&w.a_root), vec![".gitignore", "README.md"]);
+}

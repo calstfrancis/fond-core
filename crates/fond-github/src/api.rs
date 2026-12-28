@@ -77,6 +77,20 @@ pub fn create_repo(app: &str, token: &str, name: &str, private: bool) -> Result<
     Ok(repo.clone_url)
 }
 
+/// The HTTPS address of the private repository `name` under the signed-in account: made
+/// now if it doesn't exist, or the existing one if another computer made it already (GitHub
+/// answers 422 "already exists"). For the shared Fond backup repository.
+pub fn ensure_private_repo(app: &str, token: &str, name: &str) -> Result<String> {
+    match create_repo(app, token, name, true) {
+        Ok(url) => Ok(url),
+        Err(Error::Api(msg)) if msg.starts_with("422") && msg.contains("already exists") => {
+            let me = fetch_identity(app, token)?;
+            Ok(format!("https://github.com/{}/{name}.git", me.login))
+        }
+        Err(e) => Err(e),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
