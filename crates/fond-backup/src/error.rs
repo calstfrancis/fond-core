@@ -61,6 +61,11 @@ pub enum BackupError {
     /// A commit landed while a pull was running; the branch was left alone.
     #[error("a backup was made while bringing in changes; try again")]
     HeadMoved,
+    /// Moving in again: these files (relative to the app's folder) changed both in the old
+    /// folder and in the copy already in the Fond folder, or can't be told apart. Nothing
+    /// was written.
+    #[error("changed both in the old folder and in the Fond folder's copy: {}", .0.join(", "))]
+    ChangedInBoth(Vec<String>),
     /// A copied file didn't match its source byte for byte.
     #[error("these files didn't copy exactly: {}", .0.join(", "))]
     CopyMismatch(Vec<String>),

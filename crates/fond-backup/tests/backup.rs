@@ -725,14 +725,226 @@ fn one_file_moves_in_without_the_folder_around_it() {
     assert_eq!(p.moved_from["Skrizhal"], old);
     assert!(p.started);
 
-    // Back, then in again: the copy already in the Fond folder is never overwritten.
+    // Back, then in again after changing the old file: the Fond copy hadn't changed, and its
+    // version is in the history, so the old file's newer version is picked up.
     fond_backup::move_app_back(&fond, "Skrizhal").unwrap();
     std::fs::write(&old, "entries: [changed]").unwrap();
+    let again = fond_backup::move_file_in(&fond, "Skrizhal", &old, &me()).unwrap();
+    assert_eq!(
+        again.picked_up.unwrap().updated,
+        vec!["cv-elements.yaml".to_string()]
+    );
+    assert_eq!(read(&moved.dir, "cv-elements.yaml"), "entries: [changed]");
+    assert_eq!(
+        read(&docs, "Zerkalo/cv-elements.yaml"),
+        "entries: [changed]"
+    );
+    assert!(history_has(
+        &moved.root,
+        "Skrizhal/cv-elements.yaml",
+        "entries: []"
+    ));
+
+    // Back again, and both sides change: nothing is written.
+    fond_backup::move_app_back(&fond, "Skrizhal").unwrap();
+    std::fs::write(&old, "entries: [old side]").unwrap();
+    std::fs::write(moved.dir.join("cv-elements.yaml"), "entries: [fond side]").unwrap();
     assert!(matches!(
         fond_backup::move_file_in(&fond, "Skrizhal", &old, &me()),
-        Err(BackupError::TargetNotEmpty(_))
+        Err(BackupError::ChangedInBoth(f)) if f == vec!["cv-elements.yaml".to_string()]
     ));
-    assert_eq!(read(&moved.dir, "cv-elements.yaml"), "entries: []");
+    assert_eq!(read(&moved.dir, "cv-elements.yaml"), "entries: [fond side]");
+    assert_eq!(
+        read(&docs, "Zerkalo/cv-elements.yaml"),
+        "entries: [old side]"
+    );
+}
+
+/// Whether any commit on `main` had `text` at `path`.
+fn history_has(root: &Path, path: &str, text: &str) -> bool {
+    let repo = git2::Repository::open(root).unwrap();
+    let mut walk = repo.revwalk().unwrap();
+    walk.push_head().unwrap();
+    walk.any(|id| {
+        let tree = repo.find_commit(id.unwrap()).unwrap().tree().unwrap();
+        tree.get_path(Path::new(path))
+            .ok()
+            .and_then(|e| repo.find_blob(e.id()).ok())
+            .is_some_and(|b| b.content() == text.as_bytes())
+    })
+}
+
+/// Set up a profile and move Kartoteka in from `Documents/Kartoteka`, then back out.
+fn moved_in_and_back(files: &[(&str, &str)]) -> (tempfile::TempDir, PathBuf, PathBuf, PathBuf) {
+    let tmp = tempfile::tempdir().unwrap();
+    let fond = tmp.path().join("fond");
+    let docs = tmp.path().join("Documents");
+    for (rel, text) in files {
+        write(&docs, &format!("Kartoteka/{rel}"), text);
+    }
+    Profile::new("svoboda", docs.join("fond-svoboda"))
+        .unwrap()
+        .save(&fond)
+        .unwrap();
+    let old = docs.join("Kartoteka");
+    let moved = fond_backup::move_app_in(&fond, "Kartoteka", &old, &me()).unwrap();
+    assert!(moved.picked_up.is_none());
+    assert!(Profile::load(&fond)
+        .unwrap()
+        .unwrap()
+        .moved_in_at
+        .contains_key("Kartoteka"));
+    fond_backup::move_app_back(&fond, "Kartoteka").unwrap();
+    (tmp, fond, old, moved.dir)
+}
+
+/// Moving in again after "Use Old Folder Again" picks up the copy already in the Fond folder:
+/// work done in the old folder since comes in, work done in the Fond copy stays, and nothing
+/// in either folder is removed.
+#[test]
+fn moving_in_again_picks_up_the_earlier_copy() {
+    let (_tmp, fond, old, dir) = moved_in_and_back(&[
+        ("entries/a.yml", "title: A"),
+        ("entries/b.yml", "title: B"),
+        ("entries/c.yml", "title: C"),
+        ("entries/gone.yml", "title: Gone"),
+    ]);
+    // In the old folder after moving back: a changed, d new, gone removed.
+    write(&old, "entries/a.yml", "title: A, edited in the old folder");
+    write(&old, "entries/d.yml", "title: D");
+    std::fs::remove_file(old.join("entries/gone.yml")).unwrap();
+    // In the Fond copy, before moving back: b changed, e new.
+    write(&dir, "entries/b.yml", "title: B, edited in the Fond folder");
+    write(&dir, "entries/e.yml", "title: E");
+    let before_old = snapshot(&old);
+
+    let fond_root = dir.parent().unwrap().to_path_buf();
+    let moved = fond_backup::move_app_in(&fond, "Kartoteka", &old, &me()).unwrap();
+    let p = moved.picked_up.expect("picked up");
+    assert_eq!(p.updated, vec!["entries/a.yml"]);
+    assert_eq!(p.added, vec!["entries/d.yml"]);
+    assert_eq!(p.kept_newer, vec!["entries/b.yml"]);
+    assert_eq!(p.kept, vec!["entries/e.yml", "entries/gone.yml"]);
+    assert_eq!(moved.files, 2);
+
+    assert_eq!(
+        read(&dir, "entries/a.yml"),
+        "title: A, edited in the old folder"
+    );
+    assert_eq!(
+        read(&dir, "entries/b.yml"),
+        "title: B, edited in the Fond folder"
+    );
+    assert_eq!(read(&dir, "entries/c.yml"), "title: C");
+    assert_eq!(read(&dir, "entries/d.yml"), "title: D");
+    assert_eq!(read(&dir, "entries/e.yml"), "title: E");
+    assert_eq!(read(&dir, "entries/gone.yml"), "title: Gone");
+    // The old folder is only read.
+    assert_eq!(snapshot(&old), before_old);
+    // Everything is backed up, and the version of a that was replaced is in the history.
+    let repo = git2::Repository::open(&fond_root).unwrap();
+    let statuses = repo.statuses(None).unwrap();
+    assert!(statuses.iter().all(|s| s.status() == git2::Status::CURRENT));
+    assert!(history_has(
+        &fond_root,
+        "Kartoteka/entries/a.yml",
+        "title: A"
+    ));
+    assert_eq!(
+        Profile::load(&fond).unwrap().unwrap().moved_from["Kartoteka"],
+        old
+    );
+}
+
+/// A file changed on both sides since the move stops the move, names the file, and writes
+/// nothing in either folder.
+#[test]
+fn moving_in_again_stops_when_a_file_changed_on_both_sides() {
+    let (_tmp, fond, old, dir) =
+        moved_in_and_back(&[("entries/a.yml", "title: A"), ("entries/b.yml", "title: B")]);
+    write(&old, "entries/a.yml", "title: A, old side");
+    write(&old, "entries/new.yml", "title: New");
+    write(&dir, "entries/a.yml", "title: A, Fond side");
+    let (before_old, before_dir) = (snapshot(&old), snapshot(&dir));
+    match fond_backup::move_app_in(&fond, "Kartoteka", &old, &me()) {
+        Err(BackupError::ChangedInBoth(files)) => assert_eq!(files, vec!["entries/a.yml"]),
+        other => panic!("expected ChangedInBoth, got {other:?}"),
+    }
+    assert_eq!(snapshot(&old), before_old);
+    assert_eq!(snapshot(&dir), before_dir);
+    assert!(!Profile::load(&fond)
+        .unwrap()
+        .unwrap()
+        .moved_from
+        .contains_key("Kartoteka"));
+}
+
+/// A file in the Fond copy that isn't in its history (left out by `.gitignore`, say) is never
+/// replaced, even if the old folder changed it: that version would be gone for good.
+#[test]
+fn moving_in_again_never_replaces_a_file_the_history_lacks() {
+    let (_tmp, fond, old, dir) = moved_in_and_back(&[
+        (".gitignore", "attachments/\n"),
+        ("attachments/paper.pdf", "pdf v1"),
+        ("library.yml", "entries: []"),
+    ]);
+    write(&old, "attachments/paper.pdf", "pdf v2");
+    assert!(matches!(
+        fond_backup::move_app_in(&fond, "Kartoteka", &old, &me()),
+        Err(BackupError::ChangedInBoth(f)) if f == vec!["attachments/paper.pdf".to_string()]
+    ));
+    assert_eq!(read(&dir, "attachments/paper.pdf"), "pdf v1");
+
+    // Unless the app says that folder only holds what it rebuilds by itself.
+    write(&old, "attachments/paper.pdf", "pdf v1");
+    write(&dir, ".kartoteka/index/seg", "index for the Fond copy");
+    write(&old, ".kartoteka/index/seg", "index for the old folder");
+    assert!(matches!(
+        fond_backup::move_app_in(&fond, "Kartoteka", &old, &me()),
+        Err(BackupError::ChangedInBoth(f)) if f == vec![".kartoteka/index/seg".to_string()]
+    ));
+    let opts = fond_backup::MoveOptions {
+        derived: vec![PathBuf::from(".kartoteka")],
+    };
+    let moved = fond_backup::move_app_in_with(&fond, "Kartoteka", &old, &me(), &opts).unwrap();
+    assert_eq!(
+        moved.picked_up.unwrap().updated,
+        vec![".kartoteka/index/seg"]
+    );
+    assert_eq!(
+        read(&dir, ".kartoteka/index/seg"),
+        "index for the old folder"
+    );
+}
+
+/// A Fond copy with no record of the move (an app that moved in before the record existed,
+/// or another computer's copy) uses the commit that brought the app's folder in as the base.
+#[test]
+fn moving_in_again_without_a_record_uses_the_commit_that_brought_the_app_in() {
+    let (_tmp, fond, old, dir) =
+        moved_in_and_back(&[("entries/a.yml", "title: A"), ("entries/b.yml", "title: B")]);
+    let mut p = Profile::load(&fond).unwrap().unwrap();
+    p.moved_in_at.clear();
+    p.save(&fond).unwrap();
+    write(&old, "entries/a.yml", "title: A2");
+    write(&dir, "entries/b.yml", "title: B2");
+    let moved = fond_backup::move_app_in(&fond, "Kartoteka", &old, &me()).unwrap();
+    let picked = moved.picked_up.unwrap();
+    assert_eq!(picked.updated, vec!["entries/a.yml"]);
+    assert_eq!(picked.kept_newer, vec!["entries/b.yml"]);
+}
+
+/// A folder in one copy where the other has a file is in doubt, and stops the move.
+#[test]
+fn moving_in_again_stops_on_a_file_where_a_folder_was() {
+    let (_tmp, fond, old, dir) = moved_in_and_back(&[("notes.txt", "x")]);
+    write(&old, "drafts/one.txt", "one");
+    write(&dir, "drafts", "a file, not a folder");
+    assert!(matches!(
+        fond_backup::move_app_in(&fond, "Kartoteka", &old, &me()),
+        Err(BackupError::ChangedInBoth(_))
+    ));
+    assert_eq!(read(&dir, "drafts"), "a file, not a folder");
 }
 
 /// A second computer that started its own Fond folder of the same name (before fetching
