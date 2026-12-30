@@ -36,7 +36,7 @@ pub use folder::{
     Author, CommitOptions, CommitOutcome, FondFolder, Remote, SyncOutcome, DEFAULT_MAX_FILE_BYTES,
 };
 pub use lock::BackupLock;
-pub use migrate::{copy_verified, CopyReport};
+pub use migrate::{copy_verified, copy_verified_leaving_out, CopyReport};
 #[cfg(feature = "git")]
 pub use migrate::{
     move_app_back, move_app_in, move_app_in_with, move_file_in, MoveOptions, Moved, PickedUp,

@@ -13,7 +13,8 @@ pub struct CopyReport {
     pub files: usize,
     pub bytes: u64,
     /// Left out on purpose, relative to the source: `.git` folders (the old backup's
-    /// history, which stays in the old folder and the old repository).
+    /// history, which stays in the old folder and the old repository), and anything the
+    /// caller asked to leave out.
     pub left_out: Vec<String>,
 }
 
@@ -23,6 +24,16 @@ pub struct CopyReport {
 /// mismatch, [`BackupError::CopyMismatch`] names the files, and the caller keeps using the
 /// source; `dst` is left as it is for a look, since nothing in it is the only copy.
 pub fn copy_verified(src: &Path, dst: &Path) -> Result<CopyReport> {
+    copy_verified_leaving_out(src, dst, &[])
+}
+
+/// [`copy_verified`], also leaving out `leave_out` (paths relative to `src`, each a file or
+/// a folder). They are listed in [`CopyReport::left_out`].
+pub fn copy_verified_leaving_out(
+    src: &Path,
+    dst: &Path,
+    leave_out: &[PathBuf],
+) -> Result<CopyReport> {
     if !src.is_dir() {
         return Err(BackupError::FolderMissing(src.to_path_buf()));
     }
@@ -46,7 +57,7 @@ pub fn copy_verified(src: &Path, dst: &Path) -> Result<CopyReport> {
             let entry = entry?;
             let name = entry.file_name();
             let rel_child = rel.join(&name);
-            if name == ".git" {
+            if name == ".git" || leave_out.iter().any(|l| rel_child.starts_with(l)) {
                 report
                     .left_out
                     .push(rel_child.to_string_lossy().into_owned());
@@ -172,6 +183,10 @@ pub struct MoveOptions {
     /// itself, such as a search index or a cache. When picking up an earlier copy, a file
     /// there that differs is taken from the old folder, to match the rest of the old work.
     pub derived: Vec<PathBuf>,
+    /// Files or folders in the old folder (relative to it) that stay out of the move: another
+    /// app's file that only happens to sit there, say. Picking up an earlier copy leaves the
+    /// same paths alone on both sides: nothing there is copied, compared or removed.
+    pub leave_out: Vec<PathBuf>,
 }
 
 /// Move an app in: copy `old` into the Fond folder's `app` subfolder (leaving out `.git`),
@@ -230,7 +245,10 @@ pub fn move_app_in_with(
             }),
         )
     } else if old.is_dir() {
-        (copy_verified(old, &dir)?.files, None)
+        (
+            copy_verified_leaving_out(old, &dir, &opts.leave_out)?.files,
+            None,
+        )
     } else {
         folder.ensure_app_dir(app)?;
         (0, None)
@@ -348,8 +366,15 @@ fn pick_up(
     let head = repo.head()?.peel_to_tree()?;
     let base = base_tree(&repo, fond_dir, app)?;
 
-    let old_files = list_entries(old, false)?;
-    let fond_files = list_entries(dir, true)?;
+    let left_out = |rel: &PathBuf| opts.leave_out.iter().any(|l| rel.starts_with(l));
+    let old_files: BTreeSet<PathBuf> = list_entries(old, false)?
+        .into_iter()
+        .filter(|r| !left_out(r))
+        .collect();
+    let fond_files: BTreeSet<PathBuf> = list_entries(dir, true)?
+        .into_iter()
+        .filter(|r| !left_out(r))
+        .collect();
     let derived = |rel: &Path| opts.derived.iter().any(|d| rel.starts_with(d));
 
     let mut picked = PickedUp::default();

@@ -905,6 +905,7 @@ fn moving_in_again_never_replaces_a_file_the_history_lacks() {
     ));
     let opts = fond_backup::MoveOptions {
         derived: vec![PathBuf::from(".kartoteka")],
+        ..Default::default()
     };
     let moved = fond_backup::move_app_in_with(&fond, "Kartoteka", &old, &me(), &opts).unwrap();
     assert_eq!(
@@ -992,4 +993,43 @@ fn a_second_computer_that_started_its_own_folder_joins_the_first() {
         Err(BackupError::BothChanged(files)) if files == vec!["Kartoteka/library.yml".to_string()]
     ));
     assert_eq!(read(&c_root, "Kartoteka/library.yml"), "entries: [other]");
+}
+
+/// Another app's file that only sits in the old folder (Skrizhal's CV elements in Zerkalo's
+/// work folder) can stay out of the move, the first time and when picking up again; a copy
+/// already in the Fond folder from an earlier move is left as it is.
+#[test]
+fn a_file_left_out_stays_out_of_the_move() {
+    let tmp = tempfile::tempdir().unwrap();
+    let fond = tmp.path().join("fond");
+    let docs = tmp.path().join("Documents");
+    write(&docs, "Zerkalo/sermon.typ", "= Advent");
+    write(&docs, "Zerkalo/cv-elements.yaml", "entries: []");
+    Profile::new("svoboda", docs.join("fond-svoboda"))
+        .unwrap()
+        .save(&fond)
+        .unwrap();
+    let old = docs.join("Zerkalo");
+    let opts = fond_backup::MoveOptions {
+        leave_out: vec![PathBuf::from("cv-elements.yaml")],
+        ..Default::default()
+    };
+    let moved = fond_backup::move_app_in_with(&fond, "Zerkalo", &old, &me(), &opts).unwrap();
+    assert_eq!(moved.files, 1);
+    assert!(!moved.dir.join("cv-elements.yaml").exists());
+    assert_eq!(
+        head_files(&moved.root),
+        vec![".gitignore", "README.md", "Zerkalo/sermon.typ"]
+    );
+    assert_eq!(read(&old, "cv-elements.yaml"), "entries: []");
+
+    // Back, and in again with a stale copy from an older move sitting in the Fond folder.
+    fond_backup::move_app_back(&fond, "Zerkalo").unwrap();
+    write(&moved.dir, "cv-elements.yaml", "entries: [stale]");
+    write(&old, "cv-elements.yaml", "entries: [newer]");
+    let again = fond_backup::move_app_in_with(&fond, "Zerkalo", &old, &me(), &opts).unwrap();
+    let picked = again.picked_up.unwrap();
+    assert!(picked.updated.is_empty() && picked.kept.is_empty());
+    assert_eq!(read(&moved.dir, "cv-elements.yaml"), "entries: [stale]");
+    assert_eq!(read(&old, "cv-elements.yaml"), "entries: [newer]");
 }
